@@ -120,7 +120,7 @@
   function inicio(){ tela.classList.remove('on'); for (const a in abertos) abertos[a].el.classList.remove('on'); areaAtual = ''; }
 
   // Voltar (seta do app, gesto do Android ou botão do iPhone) só volta ao início, sem sair do login.
-  document.getElementById('voltar').onclick = () => { if (history.state && history.state.area) history.back(); else inicio(); };
+  document.getElementById('voltar').onclick = () => inicio();
   window.addEventListener('popstate', () => { if (tela.classList.contains('on')) inicio(); });
   document.getElementById('recarregar').onclick = () => {
     const q = abertos[areaAtual]; if (!q) return;
@@ -135,10 +135,28 @@
 
   // Links do sistema clicados dentro do app (atalhos do painel) chegam por mensagem e abrem aqui.
   // Um link de vistoria fica salvo neste celular.
+  // Sessão: o sistema guarda o login no app (o armazenamento do quadro some ao fechar o app).
+  const ORIGEM_SISTEMA = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
+  const PERFIS = ['eng', 'adm', 'vistoria', 'sindica'];
+  function chaveSessao(perfil){ return 'artem_sessao_' + perfil; }
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (!d || typeof d.artem !== 'string' || !ORIGEM_SISTEMA.test(e.origin)) return;
+    const perfil = PERFIS.indexOf(d.perfil) >= 0 ? d.perfil : null;
+    if (d.artem === 'sessao' && perfil && typeof d.token === 'string' && d.token.length < 2000) {
+      localStorage.setItem(chaveSessao(perfil), d.token);
+    } else if (d.artem === 'pedirSessao' && perfil) {
+      const t = localStorage.getItem(chaveSessao(perfil));
+      if (t) try { e.source.postMessage({artem:'sessao', perfil, token:t}, e.origin); } catch(x) {}
+    } else if (d.artem === 'sair' && perfil) {
+      localStorage.removeItem(chaveSessao(perfil));
+    }
+  });
+
   window.addEventListener('message', e => {
     const d = e.data;
     if (!d || d.artem !== 'abrir' || typeof d.url !== 'string') return;
-    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!ORIGEM_SISTEMA.test(e.origin)) return;
     let u; try { u = new URL(d.url); } catch(x) { return; }
     if (u.origin + u.pathname !== SISTEMA) return;
     try { e.source.postMessage({artem:'ok'}, e.origin); } catch(x) {}
