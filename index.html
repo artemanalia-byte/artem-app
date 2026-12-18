@@ -57,7 +57,7 @@
 <dialog id="dlg">
   <h2>Configurar a vistoria neste celular</h2>
   <p>O link de vistoria é pessoal e tem um código de segurança. Ele fica guardado <b>só neste aparelho</b>.</p>
-  <p>1. Toque em <b>Engenheiro</b> e entre no painel.<br>2. Toque e segure no atalho da sua vistoria e escolha <b>Copiar endereço do link</b>.<br>3. Volte aqui, cole abaixo e toque em Salvar.</p>
+  <p><b>Jeito fácil:</b> toque em <b>Engenheiro</b>, entre no painel e toque no atalho da sua vistoria. O app guarda o link sozinho.</p><p>Ou cole aqui o link da vistoria:</p>
   <input id="linkVist" type="url" placeholder="Cole aqui o link da vistoria" autocomplete="off">
   <div id="erro"></div>
   <div class="linha">
@@ -95,6 +95,21 @@
   document.getElementById('voltar').onclick = () => history.back();
   document.getElementById('fora').onclick = () => window.open(atual, '_blank');
   window.addEventListener('popstate', fechar);
+  // Links do sistema clicados dentro do app (ex.: atalhos de vistoria do painel do engenheiro)
+  // chegam por mensagem e abrem aqui dentro. Um link de vistoria fica salvo neste celular.
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (!d || d.artem !== 'abrir' || typeof d.url !== 'string') return;
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    let u; try { u = new URL(d.url); } catch(x) { return; }
+    if (u.origin + u.pathname !== SISTEMA) return;
+    try { e.source.postMessage({artem:'ok'}, e.origin); } catch(x) {}
+    const p = u.searchParams.get('p') || '';
+    if (linkValido(d.url)) { localStorage.setItem(CHAVE, d.url); atualizar(); }
+    const nomes = {eng:'Engenheiro', adm:'Administração', vistoria:'Vistoria', '':'Portaria'};
+    tela.classList.remove('on'); history.replaceState({tela:1}, '');
+    atual = d.url; titulo.textContent = nomes[p] || 'ARTEM'; quadro.src = d.url; tela.classList.add('on');
+  });
   document.querySelectorAll('a[data-p]').forEach(a => {
     const p = a.dataset.p;
     a.href = p ? SISTEMA + '?p=' + p : SISTEMA;
