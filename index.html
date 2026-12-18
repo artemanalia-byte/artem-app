@@ -31,14 +31,15 @@
   .linha button{flex:1;padding:12px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer}
   .ok{background:#2e8272;color:#fff}.sec{background:#e6e6e6;color:#333}
   #erro{color:#b00020;font-size:13px;min-height:16px}
-  #tela{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;z-index:10}
-  #tela.on{display:flex}
+  #tela{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;z-index:10;visibility:hidden;pointer-events:none}
+  #tela.on{visibility:visible;pointer-events:auto}
+  #tela:not(.on) iframe{visibility:hidden!important}
   #barra{display:flex;align-items:center;gap:10px;background:#2e8272;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
   #barra button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600}
   #barra span{flex:1;font-weight:600}
   #quadros{flex:1;position:relative}
-  #quadros iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none}
-  #quadros iframe.on{display:block}
+  #quadros iframe{position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden;pointer-events:none;z-index:0}
+  #quadros iframe.on{visibility:visible;pointer-events:auto;z-index:1}
   footer{margin-top:auto;padding-top:26px;text-align:center;font-size:12px;opacity:.85;line-height:1.6}
   footer a{color:#fff}
 </style>
@@ -47,13 +48,14 @@
 <header>
   <img src="icons/logo.jpg" alt="ARTEM">
   <p>Gerência de obras internas</p>
-  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 8</p>
+  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 9</p>
 </header>
 <main>
   <a class="btn" href="#" data-p="eng"><span class="ico">👷</span><span>Engenheiro<small>Painel do engenheiro</small></span></a>
   <a class="btn" href="#" data-p="adm"><span class="ico">🏢</span><span>Administração<small>Gilson e síndica</small></span></a>
   <a class="btn" href="#" data-p=""><span class="ico">🚪</span><span>Portaria<small>Entrada de prestadores</small></span></a>
   <button class="btn" id="vistoria"><span class="ico">📋</span><span>Vistoria<small id="vistSub">Seu link pessoal de vistoria</small></span></button>
+  <button class="btn" id="atualizarApp" style="background:rgba(255,255,255,.18);color:#fff;box-shadow:none;font-size:16px;padding:12px 18px"><span class="ico">&#8635;</span><span>Atualizar o app</span></button>
   <button class="btn" id="instalar"><span class="ico">📲</span><span>Instalar no celular</span></button>
 </main>
 
@@ -81,7 +83,7 @@
 </dialog>
 
 <div id="tela">
-  <div id="barra"><button id="voltar">&#8592; Início</button><span id="titulo"></span><button id="recarregar" title="Recarregar">&#8635;</button></div>
+  <div id="barra"><button id="voltar">&#8592; Início</button><span id="titulo"></span><button id="recarregar" title="Atualizar esta tela">&#8635; Atualizar</button></div>
   <div id="quadros"></div>
 </div>
 
@@ -135,7 +137,7 @@
   window.addEventListener('popstate', () => { if (tela.classList.contains('on')) inicio(); });
   document.getElementById('recarregar').onclick = () => {
     const q = abertos[areaAtual]; if (!q) return;
-    if (confirm('Recarregar esta tela? Se estiver com login, vai precisar entrar de novo.')) { q.el.remove(); criarQuadro(areaAtual, q.url); abertos[areaAtual].el.classList.add('on'); }
+    q.el.remove(); criarQuadro(areaAtual, q.url);   // o login volta sozinho (fica na memória do app)
   };
 
   document.querySelectorAll('a[data-p]').forEach(a => {
@@ -291,6 +293,11 @@
   document.getElementById('cancelar').onclick = () => dlg.close();
   apagar.onclick = () => { localStorage.removeItem(CHAVE); if (abertos.vistoria) { abertos.vistoria.el.remove(); delete abertos.vistoria; } dlg.close(); atualizar(); };
   atualizar();
+
+  document.getElementById('atualizarApp').onclick = async () => {
+    try { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch(e) {}
+    location.reload();
+  };
 
   let pedido = null; const bInst = document.getElementById('instalar');
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; bInst.style.display = 'flex'; });
