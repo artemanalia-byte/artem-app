@@ -47,7 +47,7 @@
 <header>
   <img src="icons/logo.jpg" alt="ARTEM">
   <p>Gerência de obras internas</p>
-  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 7</p>
+  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 8</p>
 </header>
 <main>
   <a class="btn" href="#" data-p="eng"><span class="ico">👷</span><span>Engenheiro<small>Painel do engenheiro</small></span></a>
@@ -56,6 +56,16 @@
   <button class="btn" id="vistoria"><span class="ico">📋</span><span>Vistoria<small id="vistSub">Seu link pessoal de vistoria</small></span></button>
   <button class="btn" id="instalar"><span class="ico">📲</span><span>Instalar no celular</span></button>
 </main>
+
+<dialog id="dlgBio">
+  <h2>Entrar com a digital?</h2>
+  <p>Nas próximas vezes, você entra em <b id="bioArea"></b> com a digital ou o rosto deste celular, sem digitar a senha. Ao fechar o app, a sessão continua sendo encerrada.</p>
+  <div id="bioErro" style="color:#b00020;font-size:13px;min-height:16px"></div>
+  <div class="linha">
+    <button class="ok" id="bioSim">Ativar</button>
+    <button class="sec" id="bioNao">Agora não</button>
+  </div>
+</dialog>
 
 <dialog id="dlg">
   <h2>Configurar a vistoria neste celular</h2>
@@ -131,7 +141,14 @@
   document.querySelectorAll('a[data-p]').forEach(a => {
     const area = a.dataset.p || 'portaria';
     a.href = urlDe(area);
-    a.onclick = e => { e.preventDefault(); const q = abertos[area]; mostrar(area, q ? q.url : urlDe(area)); };
+    a.onclick = async e => {
+      e.preventDefault(); const q = abertos[area];
+      if (!q && !sessoes[area] && localStorage.getItem(BIO + area)) {
+        try { const r = await bioEntrar(area); sessoes[area] = r.token; bioUsado[area] = {prf: r.prf, id: r.id}; }
+        catch(x) { /* cancelou ou falhou: entra pela senha */ }
+      }
+      mostrar(area, q ? q.url : urlDe(area));
+    };
   });
 
   // Links do sistema clicados dentro do app (atalhos do painel) chegam por mensagem e abrem aqui.
@@ -140,17 +157,96 @@
   const ORIGEM_SISTEMA = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
   const PERFIS = ['eng', 'adm', 'vistoria', 'sindica'];
   const sessoes = {};
+
+  // ===== Entrada por biometria (passkey + PRF) =====
+  // O token do sistema fica cifrado (AES-GCM) com uma chave que só a passkey deste celular
+  // consegue gerar, depois da digital/rosto. Sem a biometria, o token guardado não serve para nada.
+  const BIO = 'artem_bio_';                       // + perfil -> {id, iv, ct}
+  const SAL = new TextEncoder().encode('ARTEM-app-sessao-v1');
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+  const de64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  let bioOk = null;
+  async function bioDisponivel(){
+    if (bioOk !== null) return bioOk;
+    try { bioOk = !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+    catch(e){ bioOk = false; }
+    return bioOk;
+  }
+  async function chaveDe(prf){ return crypto.subtle.importKey('raw', prf, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async function pedirPRF(idB64){
+    const a = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), timeout: 60000, userVerification: 'required',
+      allowCredentials: [{type:'public-key', id: de64(idB64)}],
+      extensions: { prf: { eval: { first: SAL } } } } });
+    const r = a.getClientExtensionResults().prf;
+    if (!r || !r.results || !r.results.first) throw new Error('semPRF');
+    return r.results.first;
+  }
+  async function bioAtivar(perfil, token){
+    const c = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: 'ARTEM' },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'artem-' + perfil, displayName: 'ARTEM ' + (NOMES[perfil] || perfil) },
+      pubKeyCredParams: [{type:'public-key', alg:-7}, {type:'public-key', alg:-257}],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+      timeout: 60000, extensions: { prf: { eval: { first: SAL } } } } });
+    const id = b64(c.rawId);
+    const ext = c.getClientExtensionResults().prf;
+    if (!ext || ext.enabled === false) throw new Error('semPRF');
+    const prf = (ext.results && ext.results.first) || await pedirPRF(id);
+    await bioGuardar(perfil, id, prf, token);
+  }
+  async function bioGuardar(perfil, id, prf, token){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await chaveDe(prf), new TextEncoder().encode(token));
+    localStorage.setItem(BIO + perfil, JSON.stringify({id, iv: b64(iv), ct: b64(ct)}));
+  }
+  async function bioEntrar(perfil){
+    const g = JSON.parse(localStorage.getItem(BIO + perfil) || 'null'); if (!g) return null;
+    const prf = await pedirPRF(g.id);
+    const t = await crypto.subtle.decrypt({name:'AES-GCM', iv: de64(g.iv)}, await chaveDe(prf), de64(g.ct));
+    return {token: new TextDecoder().decode(t), prf, id: g.id};
+  }
+  const bioUsado = {};   // perfil -> {prf, id} da última entrada por biometria (só na memória)
+  const dlgBio = document.getElementById('dlgBio'); let bioPendente = null;
+  function oferecerBio(perfil, token){
+    if (localStorage.getItem('artem_bio_nao_' + perfil)) return;
+    bioDisponivel().then(ok => {
+      if (!ok || dlgBio.open) return;
+      bioPendente = {perfil, token};
+      document.getElementById('bioArea').textContent = NOMES[perfil] || perfil;
+      document.getElementById('bioErro').textContent = '';
+      dlgBio.showModal();
+    });
+  }
+  document.getElementById('bioSim').onclick = async () => {
+    const p = bioPendente; if (!p) return dlgBio.close();
+    try { await bioAtivar(p.perfil, p.token); dlgBio.close(); }
+    catch(e){
+      document.getElementById('bioErro').textContent = e.message === 'semPRF'
+        ? 'Este celular não permite guardar o login com a digital. Continue entrando com a senha.'
+        : 'Não deu certo. Tente de novo ou toque em Agora não.';
+      if (e.message === 'semPRF') localStorage.setItem('artem_bio_nao_' + p.perfil, '1');
+    }
+  };
+  document.getElementById('bioNao').onclick = () => { if (bioPendente) localStorage.setItem('artem_bio_nao_' + bioPendente.perfil, '1'); dlgBio.close(); };
   window.addEventListener('message', e => {
     const d = e.data;
     if (!d || typeof d.artem !== 'string' || !ORIGEM_SISTEMA.test(e.origin)) return;
     const perfil = PERFIS.indexOf(d.perfil) >= 0 ? d.perfil : null;
     if (d.artem === 'sessao' && perfil && typeof d.token === 'string' && d.token.length < 2000) {
-      sessoes[perfil] = d.token;
+      const novo = sessoes[perfil] !== d.token; sessoes[perfil] = d.token;
+      if (novo) {
+        const u = bioUsado[perfil];
+        if (u) bioGuardar(perfil, u.id, u.prf, d.token).catch(() => {});      // token renovado: recifra
+        else if (!localStorage.getItem(BIO + perfil)) oferecerBio(perfil, d.token);
+        else oferecerBio(perfil, d.token);                                  // login com senha de novo: atualiza a digital
+      }
     } else if (d.artem === 'pedirSessao' && perfil) {
       const t = sessoes[perfil];
       if (t) try { e.source.postMessage({artem:'sessao', perfil, token:t}, e.origin); } catch(x) {}
     } else if (d.artem === 'sair' && perfil) {
-      delete sessoes[perfil];
+      delete sessoes[perfil]; delete bioUsado[perfil]; localStorage.removeItem(BIO + perfil);
     }
   });
 
