@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ARTEM</title>
+<meta name="theme-color" content="#2e8272">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ARTEM">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#2e8272;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom))}
+  header{text-align:center;margin-bottom:22px}
+  header img{width:150px;height:auto;border-radius:12px}
+  header p{margin-top:8px;font-size:15px;opacity:.9;letter-spacing:.5px}
+  main{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px}
+  a.btn,button.btn{display:flex;align-items:center;gap:14px;width:100%;padding:18px 18px;border-radius:16px;border:0;background:#fff;color:#1f5c51;text-decoration:none;font-size:19px;font-weight:600;text-align:left;box-shadow:0 3px 10px rgba(0,0,0,.18);cursor:pointer;font-family:inherit}
+  .btn:active{transform:scale(.98)}
+  .ico{font-size:28px;width:36px;text-align:center}
+  .btn small{display:block;font-size:13px;font-weight:400;color:#557;margin-top:2px}
+  #instalar{display:none;background:#f4c542;color:#333}
+  dialog{border:0;border-radius:16px;padding:20px;max-width:380px;width:calc(100% - 32px);color:#222}
+  dialog::backdrop{background:rgba(0,0,0,.5)}
+  dialog h2{font-size:18px;margin-bottom:10px;color:#1f5c51}
+  dialog p{font-size:14px;line-height:1.45;margin-bottom:10px}
+  dialog input{width:100%;padding:12px;font-size:15px;border:1px solid #aaa;border-radius:10px;margin-bottom:8px}
+  .linha{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .linha button{flex:1;padding:12px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer}
+  .ok{background:#2e8272;color:#fff}.sec{background:#e6e6e6;color:#333}
+  #erro{color:#b00020;font-size:13px;min-height:16px}
+  footer{margin-top:auto;padding-top:26px;text-align:center;font-size:12px;opacity:.85;line-height:1.6}
+  footer a{color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <img src="icons/logo.jpg" alt="ARTEM">
+  <p>Gerência de obras internas</p>
+</header>
+<main>
+  <a class="btn" href="#" data-p="eng"><span class="ico">👷</span><span>Engenheiro<small>Painel do engenheiro</small></span></a>
+  <a class="btn" href="#" data-p="adm"><span class="ico">🏢</span><span>Administração<small>Gilson e síndica</small></span></a>
+  <a class="btn" href="#" data-p=""><span class="ico">🚪</span><span>Portaria<small>Entrada de prestadores</small></span></a>
+  <button class="btn" id="vistoria"><span class="ico">📋</span><span>Vistoria<small id="vistSub">Seu link pessoal de vistoria</small></span></button>
+  <button class="btn" id="instalar"><span class="ico">📲</span><span>Instalar no celular</span></button>
+</main>
+
+<dialog id="dlg">
+  <h2>Configurar a vistoria neste celular</h2>
+  <p>O link de vistoria é pessoal e tem um código de segurança. Ele fica guardado <b>só neste aparelho</b>.</p>
+  <p>1. Toque em <b>Engenheiro</b> e entre no painel.<br>2. Toque e segure no atalho da sua vistoria e escolha <b>Copiar endereço do link</b>.<br>3. Volte aqui, cole abaixo e toque em Salvar.</p>
+  <input id="linkVist" type="url" placeholder="Cole aqui o link da vistoria" autocomplete="off">
+  <div id="erro"></div>
+  <div class="linha">
+    <button class="ok" id="salvar">Salvar</button>
+    <button class="sec" id="cancelar">Cancelar</button>
+  </div>
+  <div class="linha"><button class="sec" id="apagar" style="display:none">Apagar link deste celular</button></div>
+</dialog>
+
+<footer>
+  VERSÃO BETA<br>
+  <a href="https://www.maxxihouse.eng.br" target="_blank" rel="noopener">www.maxxihouse.eng.br</a> · (11) 99540-7942
+</footer>
+
+<script>
+  const SISTEMA = 'https://script.google.com/macros/s/AKfycbxu8OD0qHyTAT3oYFeoDK69i54vgn8FgL8B0LnkbhPc1Zs4L9QgcLR4DugTOAxy1h8/exec';
+  const CHAVE = 'artem_link_vistoria';
+
+  document.querySelectorAll('a[data-p]').forEach(a => {
+    const p = a.dataset.p;
+    a.href = p ? SISTEMA + '?p=' + p : SISTEMA;
+  });
+
+  const dlg = document.getElementById('dlg'), campo = document.getElementById('linkVist'),
+        erro = document.getElementById('erro'), apagar = document.getElementById('apagar'),
+        vistSub = document.getElementById('vistSub');
+
+  function atualizar(){
+    const tem = !!localStorage.getItem(CHAVE);
+    vistSub.textContent = tem ? 'Abrir minha vistoria' : 'Toque para configurar (uma vez só)';
+    apagar.style.display = tem ? 'block' : 'none';
+  }
+  function linkValido(t){
+    try { const u = new URL(t.trim());
+      return u.origin + u.pathname === SISTEMA && u.searchParams.get('p') === 'vistoria' && u.searchParams.get('v') && u.searchParams.get('c');
+    } catch(e){ return false; }
+  }
+  document.getElementById('vistoria').onclick = () => {
+    const l = localStorage.getItem(CHAVE);
+    if (l) { location.href = l; return; }
+    campo.value = ''; erro.textContent = ''; dlg.showModal();
+  };
+  document.getElementById('vistoria').oncontextmenu = e => { e.preventDefault(); campo.value=''; erro.textContent=''; dlg.showModal(); };
+  document.getElementById('salvar').onclick = () => {
+    if (!linkValido(campo.value)) { erro.textContent = 'Esse não parece ser o link de vistoria do sistema. Confira e cole de novo.'; return; }
+    localStorage.setItem(CHAVE, campo.value.trim()); dlg.close(); atualizar();
+  };
+  document.getElementById('cancelar').onclick = () => dlg.close();
+  apagar.onclick = () => { localStorage.removeItem(CHAVE); dlg.close(); atualizar(); };
+  atualizar();
+
+  let pedido = null; const bInst = document.getElementById('instalar');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; bInst.style.display = 'flex'; });
+  bInst.onclick = async () => { if (!pedido) return; pedido.prompt(); await pedido.userChoice; pedido = null; bInst.style.display = 'none'; };
+  window.addEventListener('appinstalled', () => { bInst.style.display = 'none'; });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
