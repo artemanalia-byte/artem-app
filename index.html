@@ -48,11 +48,12 @@
 <header>
   <img src="icons/logo.jpg" alt="ARTEM">
   <p>Gerência de obras internas</p>
-  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 9</p>
+  <p id="versao" style="font-size:12px;opacity:.75;margin-top:2px">Versão do app 10</p>
 </header>
 <main>
-  <a class="btn" href="#" data-p="eng"><span class="ico">👷</span><span>Engenheiro<small>Painel do engenheiro</small></span></a>
-  <a class="btn" href="#" data-p="adm"><span class="ico">🏢</span><span>Administração<small>Gilson e síndica</small></span></a>
+  <a class="btn" href="#" data-p="eng"><span class="ico">👷</span><span>Daniel<small>Engenharia</small></span></a>
+  <a class="btn" href="#" data-p="adm"><span class="ico">🏢</span><span>Gilson<small>Administração</small></span></a>
+  <a class="btn" href="#" data-p="sindica"><span class="ico">🏛️</span><span>Elis<small>Síndica</small></span></a>
   <a class="btn" href="#" data-p=""><span class="ico">🚪</span><span>Portaria<small>Entrada de prestadores</small></span></a>
   <button class="btn" id="vistoria"><span class="ico">📋</span><span>Vistoria<small id="vistSub">Seu link pessoal de vistoria</small></span></button>
   <button class="btn" id="atualizarApp" style="background:rgba(255,255,255,.18);color:#fff;box-shadow:none;font-size:16px;padding:12px 18px"><span class="ico">&#8635;</span><span>Atualizar o app</span></button>
@@ -72,7 +73,7 @@
 <dialog id="dlg">
   <h2>Configurar a vistoria neste celular</h2>
   <p>O link de vistoria é pessoal e tem um código de segurança. Ele fica guardado <b>só neste aparelho</b>.</p>
-  <p><b>Jeito fácil:</b> toque em <b>Engenheiro</b>, entre no painel e toque no atalho da sua vistoria. O app guarda o link sozinho.</p><p>Ou cole aqui o link da vistoria:</p>
+  <p><b>Jeito fácil:</b> toque em <b>Daniel</b>, entre no painel e toque no atalho da sua vistoria. O app guarda o link sozinho.</p><p>Ou cole aqui o link da vistoria:</p>
   <input id="linkVist" type="url" placeholder="Cole aqui o link da vistoria" autocomplete="off">
   <div id="erro"></div>
   <div class="linha">
@@ -95,7 +96,8 @@
 <script>
   const SISTEMA = 'https://script.google.com/macros/s/AKfycbxu8OD0qHyTAT3oYFeoDK69i54vgn8FgL8B0LnkbhPc1Zs4L9QgcLR4DugTOAxy1h8/exec';
   const CHAVE = 'artem_link_vistoria';
-  const NOMES = {eng:'Engenheiro', adm:'Administração', portaria:'Portaria', vistoria:'Vistoria'};
+  const NOMES = {eng:'Daniel · Engenharia', adm:'Gilson · Administração', sindica:'Elis · Síndica', portaria:'Portaria', vistoria:'Vistoria'};
+  const PERFIL_DA_AREA = {eng:'eng', adm:'adm', sindica:'sind'};
 
   // Cada área do sistema fica num quadro próprio, sem cookies (credentialless), para o Google
   // não misturar as contas do celular. Os quadros ficam vivos enquanto o app está aberto:
@@ -145,8 +147,9 @@
     a.href = urlDe(area);
     a.onclick = async e => {
       e.preventDefault(); const q = abertos[area];
-      if (!q && !sessoes[area] && localStorage.getItem(BIO + area)) {
-        try { const r = await bioEntrar(area); sessoes[area] = r.token; bioUsado[area] = {prf: r.prf, id: r.id}; }
+      const pf = PERFIL_DA_AREA[area];
+      if (!q && pf && !sessoes[pf] && localStorage.getItem(BIO + pf)) {
+        try { const r = await bioEntrar(pf); sessoes[pf] = r.token; bioUsado[pf] = {prf: r.prf, id: r.id}; }
         catch(x) { /* cancelou ou falhou: entra pela senha */ }
       }
       mostrar(area, q ? q.url : urlDe(area));
@@ -157,7 +160,7 @@
   // Um link de vistoria fica salvo neste celular.
   // Sessão: o login fica só na memória do app enquanto ele está aberto. Fechou o app, saiu.
   const ORIGEM_SISTEMA = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
-  const PERFIS = ['eng', 'adm', 'vistoria', 'sindica'];
+  const PERFIS = ['eng', 'adm', 'sind', 'vistoria'];
   const sessoes = {};
 
   // ===== Entrada por biometria (passkey + PRF) =====
@@ -188,7 +191,7 @@
     const c = await navigator.credentials.create({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rp: { name: 'ARTEM' },
-      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'artem-' + perfil, displayName: 'ARTEM ' + (NOMES[perfil] || perfil) },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'artem-' + perfil, displayName: 'ARTEM ' + perfil },
       pubKeyCredParams: [{type:'public-key', alg:-7}, {type:'public-key', alg:-257}],
       authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
       timeout: 60000, extensions: { prf: { eval: { first: SAL } } } } });
@@ -216,7 +219,7 @@
     bioDisponivel().then(ok => {
       if (!ok || dlgBio.open) return;
       bioPendente = {perfil, token};
-      document.getElementById('bioArea').textContent = NOMES[perfil] || perfil;
+      document.getElementById('bioArea').textContent = ({eng:'Daniel · Engenharia', adm:'Gilson · Administração', sind:'Elis · Síndica'})[perfil] || perfil;
       document.getElementById('bioErro').textContent = '';
       dlgBio.showModal();
     });
