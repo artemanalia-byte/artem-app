@@ -101,18 +101,21 @@
     f.setAttribute('allow', 'camera; geolocation; clipboard-write');
     f.referrerPolicy = 'no-referrer';
     f.src = url;                       // src antes de entrar na página: não cria passo no "voltar"
+    for (const a in abertos) abertos[a].el.classList.remove('on');
+    f.className = 'on';
     quadros.appendChild(f);
     abertos[area] = {el: f, url};
   }
   function mostrar(area, url){
     if (!DENTRO) { location.href = url; return; }
+    // mostra a tela antes de criar o quadro: página do Google carregada escondida fica em branco
+    if (!tela.classList.contains('on')) { history.pushState({area}, ''); tela.classList.add('on'); }
     const q = abertos[area];
     if (!q) criarQuadro(area, url);
     else if (url !== q.url) { q.el.remove(); criarQuadro(area, url); }  // endereço novo: quadro novo
     for (const a in abertos) abertos[a].el.classList.toggle('on', a === area);
     titulo.textContent = NOMES[area] || 'ARTEM';
-    if (!tela.classList.contains('on')) history.pushState({area}, '');
-    tela.classList.add('on'); areaAtual = area;
+    areaAtual = area;
   }
   function inicio(){ tela.classList.remove('on'); for (const a in abertos) abertos[a].el.classList.remove('on'); areaAtual = ''; }
 
@@ -121,7 +124,7 @@
   window.addEventListener('popstate', () => { if (tela.classList.contains('on')) inicio(); });
   document.getElementById('recarregar').onclick = () => {
     const q = abertos[areaAtual]; if (!q) return;
-    if (confirm('Recarregar esta tela? Se estiver com login, vai precisar entrar de novo.')) { q.el.remove(); criarQuadro(areaAtual, q.url); q && abertos[areaAtual].el.classList.add('on'); }
+    if (confirm('Recarregar esta tela? Se estiver com login, vai precisar entrar de novo.')) { q.el.remove(); criarQuadro(areaAtual, q.url); abertos[areaAtual].el.classList.add('on'); }
   };
 
   document.querySelectorAll('a[data-p]').forEach(a => {
