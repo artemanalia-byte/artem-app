@@ -31,6 +31,12 @@
   .linha button{flex:1;padding:12px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer}
   .ok{background:#2e8272;color:#fff}.sec{background:#e6e6e6;color:#333}
   #erro{color:#b00020;font-size:13px;min-height:16px}
+  #tela{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;z-index:10}
+  #tela.on{display:flex}
+  #barra{display:flex;align-items:center;gap:10px;background:#2e8272;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
+  #barra button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600}
+  #barra span{flex:1;font-weight:600}
+  #quadro{flex:1;border:0;width:100%}
   footer{margin-top:auto;padding-top:26px;text-align:center;font-size:12px;opacity:.85;line-height:1.6}
   footer a{color:#fff}
 </style>
@@ -61,6 +67,11 @@
   <div class="linha"><button class="sec" id="apagar" style="display:none">Apagar link deste celular</button></div>
 </dialog>
 
+<div id="tela">
+  <div id="barra"><button id="voltar">&#8592; Início</button><span id="titulo"></span><button id="fora" title="Abrir no navegador">&#8599;</button></div>
+  <iframe id="quadro" credentialless allow="camera; geolocation; clipboard-write" referrerpolicy="no-referrer"></iframe>
+</div>
+
 <footer>
   VERSÃO BETA<br>
   <a href="https://www.maxxihouse.eng.br" target="_blank" rel="noopener">www.maxxihouse.eng.br</a> · (11) 99540-7942
@@ -70,9 +81,24 @@
   const SISTEMA = 'https://script.google.com/macros/s/AKfycbxu8OD0qHyTAT3oYFeoDK69i54vgn8FgL8B0LnkbhPc1Zs4L9QgcLR4DugTOAxy1h8/exec';
   const CHAVE = 'artem_link_vistoria';
 
+  // Abre o sistema dentro do app, num quadro sem cookies (credentialless):
+  // assim o Google não mistura as contas do celular. Sem suporte, abre no navegador.
+  const tela = document.getElementById('tela'), quadro = document.getElementById('quadro'), titulo = document.getElementById('titulo');
+  const DENTRO = 'credentialless' in HTMLIFrameElement.prototype;
+  let atual = '';
+  function abrir(url, nome){
+    if (!DENTRO) { location.href = url; return; }
+    atual = url; titulo.textContent = nome; quadro.src = url; tela.classList.add('on');
+    history.pushState({tela:1}, '');
+  }
+  function fechar(){ tela.classList.remove('on'); quadro.src = 'about:blank'; }
+  document.getElementById('voltar').onclick = () => history.back();
+  document.getElementById('fora').onclick = () => window.open(atual, '_blank');
+  window.addEventListener('popstate', fechar);
   document.querySelectorAll('a[data-p]').forEach(a => {
     const p = a.dataset.p;
     a.href = p ? SISTEMA + '?p=' + p : SISTEMA;
+    a.onclick = e => { e.preventDefault(); abrir(a.href, a.querySelector('span:last-child').firstChild.textContent.trim()); };
   });
 
   const dlg = document.getElementById('dlg'), campo = document.getElementById('linkVist'),
@@ -91,7 +117,7 @@
   }
   document.getElementById('vistoria').onclick = () => {
     const l = localStorage.getItem(CHAVE);
-    if (l) { location.href = l; return; }
+    if (l) { abrir(l, 'Vistoria'); return; }
     campo.value = ''; erro.textContent = ''; dlg.showModal();
   };
   document.getElementById('vistoria').oncontextmenu = e => { e.preventDefault(); campo.value=''; erro.textContent=''; dlg.showModal(); };
