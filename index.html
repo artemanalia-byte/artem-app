@@ -135,21 +135,21 @@
 
   // Links do sistema clicados dentro do app (atalhos do painel) chegam por mensagem e abrem aqui.
   // Um link de vistoria fica salvo neste celular.
-  // Sessão: o sistema guarda o login no app (o armazenamento do quadro some ao fechar o app).
+  // Sessão: o login fica só na memória do app enquanto ele está aberto. Fechou o app, saiu.
   const ORIGEM_SISTEMA = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
   const PERFIS = ['eng', 'adm', 'vistoria', 'sindica'];
-  function chaveSessao(perfil){ return 'artem_sessao_' + perfil; }
+  const sessoes = {};
   window.addEventListener('message', e => {
     const d = e.data;
     if (!d || typeof d.artem !== 'string' || !ORIGEM_SISTEMA.test(e.origin)) return;
     const perfil = PERFIS.indexOf(d.perfil) >= 0 ? d.perfil : null;
     if (d.artem === 'sessao' && perfil && typeof d.token === 'string' && d.token.length < 2000) {
-      localStorage.setItem(chaveSessao(perfil), d.token);
+      sessoes[perfil] = d.token;
     } else if (d.artem === 'pedirSessao' && perfil) {
-      const t = localStorage.getItem(chaveSessao(perfil));
+      const t = sessoes[perfil];
       if (t) try { e.source.postMessage({artem:'sessao', perfil, token:t}, e.origin); } catch(x) {}
     } else if (d.artem === 'sair' && perfil) {
-      localStorage.removeItem(chaveSessao(perfil));
+      delete sessoes[perfil];
     }
   });
 
